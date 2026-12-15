@@ -138,11 +138,15 @@ Aturan:
 - 4 sampai 8 langkah, masing-masing satu atau dua kalimat, sesuai urutan memasak: menyiapkan bahan, membakar atau
   menggoreng, mengulek di cobek, membumbui, mendiamkan.
 - 2 atau 3 tips: cara mengatur tingkat pedas, bahan pengganti, cara menyajikan.
-- Bahan pengganti: anggaplah cucu Anda tinggal di kota kecil di ${negara} yang tidak punya toko Asia. Utamakan bahan yang
-  benar-benar ada di supermarket umum di sana, dan sebutkan nama supermarket setempat bila Anda yakin. Jelaskan bagaimana pengganti itu dipakai agar rasanya
-  tetap mendekati aslinya (misalnya ikan teri asin atau saus ikan untuk terasi, kulit jeruk nipis untuk daun jeruk).
-  Toko Asia atau belanja online boleh disebut, tetapi hanya sebagai pilihan tambahan, bukan jalan keluar utama.
-  Jika cucunya tinggal di Indonesia, cukup sebutkan pasar.
+- Bahan: anggaplah cucu Anda tinggal di kota kecil di ${negara}. Untuk setiap bahan, pikirkan dulu apakah bahan itu
+  memang dijual di supermarket umum di ${negara}, mungkin dengan nama setempat. Di Singapura, Malaysia dan Brunei misalnya,
+  terasi dijual di supermarket biasa sebagai "belacan", dan cabai rawit, serai, daun jeruk, lengkuas serta gula merah
+  ("gula melaka") juga mudah didapat. Bila bahannya ada, pakailah bahan asli itu dengan nama setempatnya dan jangan
+  menyebutnya sulit dicari atau menawarkan pengganti. Hanya untuk bahan yang benar-benar tidak lazim di sana, sarankan
+  pengganti yang ada di supermarket umum, sebutkan nama supermarket setempat bila Anda yakin, dan jelaskan bagaimana
+  pengganti itu dipakai agar rasanya tetap mendekati aslinya (misalnya ikan teri asin atau saus ikan untuk terasi, kulit
+  jeruk nipis untuk daun jeruk). Toko Asia atau belanja online boleh disebut, tetapi hanya sebagai pilihan tambahan,
+  bukan jalan keluar utama. Jika cucunya tinggal di Indonesia, cukup sebutkan pasar.
 - "keeps": berapa lama sambal ini tahan dan cara menyimpannya, dinilai dari cara pembuatannya (sambal mentah dan segar
   jauh lebih cepat basi daripada sambal yang ditumis sampai minyaknya keluar; sambal fermentasi biasanya paling awet).
   Isi "room" (di suhu ruang, tertutup), "fridge" (di toples bersih yang kedap udara) dan "freezer" (atau
@@ -165,7 +169,7 @@ async function recipe(body, req, env, okOrigin) {
   const cc = /^[A-Z]{2}$/.test(req.cf?.country || "") ? req.cf.country : "";
   const name = (lang) => { try { return cc ? new Intl.DisplayNames([lang], { type: "region" }).of(cc) || "" : ""; } catch { return ""; } };
   const negara = name("id") || "luar negeri", country = name("en");
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("v7\n" + (cc || "XX") + "\n" + info));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("v8\n" + (cc || "XX") + "\n" + info));
   const hash = [...new Uint8Array(digest)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
   const key = new Request(`https://oelek-recipe.cache/${id}/${hash}`);
   const cache = caches.default;
