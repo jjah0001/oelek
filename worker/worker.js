@@ -2,9 +2,10 @@
 // POST /pair { dish, catalogue } -> { picks:[{id,reason}], tip } | { error }
 // POST /negara {} -> { code, en, id } : the visitor's country (country level only), so Bu Lastri can greet them by it
 // POST /warung { messages:[{role,content}], waktu, bahasa, hari, malam, sambal } -> { reply } : a chat with Bu Lastri at her warung (persona in warungPrompt, the scene she stands in from warungAdegan)
-// POST /recipe { id, info } -> { serves, time, ingredients:[{item,amount,note}], steps:[], tips:[], keeps:{room,fridge,freezer,signs}, safety } | { error }
+// POST /recipe { id, info, fresh } -> { serves, time, ingredients:[{item,amount,note}], steps:[], tips:[], keeps:{room,fridge,freezer,signs}, safety } | { error }
 //   Recipes are written for the visitor's country (Cloudflare's request.cf.country; nothing finer is used or kept)
 //   and cached at the edge for 30 days per sambal, description and country, so each one is written once.
+//   fresh: true skips the cached copy and writes a new one (the "New recipe" button), still per-IP rate limited.
 // Per-IP rate limited via env.PAIR_RL (Cloudflare rate-limit binding).
 // Secret: ANTHROPIC_API_KEY. Optional vars: ANTHROPIC_MODEL, ALLOWED_ORIGINS.
 
@@ -168,7 +169,7 @@ async function recipe(body, req, env, okOrigin) {
   const hash = [...new Uint8Array(digest)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
   const key = new Request(`https://oelek-recipe.cache/${id}/${hash}`);
   const cache = caches.default;
-  const hit = await cache.match(key);
+  const hit = body?.fresh === true ? null : await cache.match(key);
   if (hit) return json(await hit.json(), 200, okOrigin);
 
   if (env.PAIR_RL) {
