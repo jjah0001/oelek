@@ -80,6 +80,8 @@ npx wrangler deploy                          # https://oelek-pair.<subdomain>.wo
 npx wrangler secret put ANTHROPIC_API_KEY    # once
 ```
 
+After that first setup, `.github/workflows/worker.yml` deploys the Worker whenever `worker/` changes on main, and can be run by hand from the Actions tab (Deploy Worker, Run workflow). It needs the repository secret `CLOUDFLARE_API_TOKEN`, a Cloudflare API token made from the "Edit Cloudflare Workers" template.
+
 If the URL changes, update `PAIR_PROXY` in `js/pairing.js`. To change the model, edit `ANTHROPIC_MODEL` in `worker/wrangler.toml`.
 
 ### My sambal shelf
