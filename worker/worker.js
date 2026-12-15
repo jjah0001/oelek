@@ -2,9 +2,10 @@
 // POST /pair { dish, catalogue } -> { picks:[{id,reason}], tip } | { error }
 // POST /negara {} -> { code, en, id } : the visitor's country (country level only), so Bu Lastri can greet them by it
 // POST /warung { messages:[{role,content}], waktu, bahasa, hari, malam, sambal } -> { reply } : a chat with Bu Lastri at her warung (persona in warungPrompt, the scene she stands in from warungAdegan)
-// POST /recipe { id, info } -> { serves, time, ingredients:[{item,amount,note}], steps:[], tips:[], keeps:{room,fridge,freezer,signs}, safety } | { error }
+// POST /recipe { id, info, fresh } -> { serves, time, ingredients:[{item,amount,note}], steps:[], tips:[], keeps:{room,fridge,freezer,signs}, safety } | { error }
 //   Recipes are written for the visitor's country (Cloudflare's request.cf.country; nothing finer is used or kept)
 //   and cached at the edge for 30 days per sambal, description and country, so each one is written once.
+//   fresh: true skips the cached copy and writes a new one (the "New recipe" button), still per-IP rate limited.
 // Per-IP rate limited via env.PAIR_RL (Cloudflare rate-limit binding).
 // Secret: ANTHROPIC_API_KEY. Optional vars: ANTHROPIC_MODEL, ALLOWED_ORIGINS.
 
@@ -137,11 +138,15 @@ Aturan:
 - 4 sampai 8 langkah, masing-masing satu atau dua kalimat, sesuai urutan memasak: menyiapkan bahan, membakar atau
   menggoreng, mengulek di cobek, membumbui, mendiamkan.
 - 2 atau 3 tips: cara mengatur tingkat pedas, bahan pengganti, cara menyajikan.
-- Bahan pengganti: anggaplah cucu Anda tinggal di kota kecil di ${negara} yang tidak punya toko Asia. Utamakan bahan yang
-  benar-benar ada di supermarket umum di sana, dan sebutkan nama supermarket setempat bila Anda yakin. Jelaskan bagaimana pengganti itu dipakai agar rasanya
-  tetap mendekati aslinya (misalnya ikan teri asin atau saus ikan untuk terasi, kulit jeruk nipis untuk daun jeruk).
-  Toko Asia atau belanja online boleh disebut, tetapi hanya sebagai pilihan tambahan, bukan jalan keluar utama.
-  Jika cucunya tinggal di Indonesia, cukup sebutkan pasar.
+- Bahan: anggaplah cucu Anda tinggal di kota kecil di ${negara}. Untuk setiap bahan, pikirkan dulu apakah bahan itu
+  memang dijual di supermarket umum di ${negara}, mungkin dengan nama setempat. Di Singapura, Malaysia dan Brunei misalnya,
+  terasi dijual di supermarket biasa sebagai "belacan", dan cabai rawit, serai, daun jeruk, lengkuas serta gula merah
+  ("gula melaka") juga mudah didapat. Bila bahannya ada, pakailah bahan asli itu dengan nama setempatnya dan jangan
+  menyebutnya sulit dicari atau menawarkan pengganti. Hanya untuk bahan yang benar-benar tidak lazim di sana, sarankan
+  pengganti yang ada di supermarket umum, sebutkan nama supermarket setempat bila Anda yakin, dan jelaskan bagaimana
+  pengganti itu dipakai agar rasanya tetap mendekati aslinya (misalnya ikan teri asin atau saus ikan untuk terasi, kulit
+  jeruk nipis untuk daun jeruk). Toko Asia atau belanja online boleh disebut, tetapi hanya sebagai pilihan tambahan,
+  bukan jalan keluar utama. Jika cucunya tinggal di Indonesia, cukup sebutkan pasar.
 - "keeps": berapa lama sambal ini tahan dan cara menyimpannya, dinilai dari cara pembuatannya (sambal mentah dan segar
   jauh lebih cepat basi daripada sambal yang ditumis sampai minyaknya keluar; sambal fermentasi biasanya paling awet).
   Isi "room" (di suhu ruang, tertutup), "fridge" (di toples bersih yang kedap udara) dan "freezer" (atau
@@ -164,11 +169,11 @@ async function recipe(body, req, env, okOrigin) {
   const cc = /^[A-Z]{2}$/.test(req.cf?.country || "") ? req.cf.country : "";
   const name = (lang) => { try { return cc ? new Intl.DisplayNames([lang], { type: "region" }).of(cc) || "" : ""; } catch { return ""; } };
   const negara = name("id") || "luar negeri", country = name("en");
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("v7\n" + (cc || "XX") + "\n" + info));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("v8\n" + (cc || "XX") + "\n" + info));
   const hash = [...new Uint8Array(digest)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
   const key = new Request(`https://oelek-recipe.cache/${id}/${hash}`);
   const cache = caches.default;
-  const hit = await cache.match(key);
+  const hit = body?.fresh === true ? null : await cache.match(key);
   if (hit) return json(await hit.json(), 200, okOrigin);
 
   if (env.PAIR_RL) {

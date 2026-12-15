@@ -1,6 +1,7 @@
 "use strict";
 // A home recipe for each sambal card, written by Claude on request (claude.ai or the oelek-pair Worker's /recipe).
 // Each recipe is kept in this browser once written, and the Worker caches it for everyone for 30 days.
+// "New recipe" writes it again past both caches, for a visitor who has travelled to another country since.
 // ================= recipe =================
 const RECIPE_PROXY = typeof PAIR_PROXY==="string" && PAIR_PROXY ? PAIR_PROXY.replace(/\/pair$/,"/recipe") : "";
 let recipeCtl=null, recipeFor=null;
@@ -45,11 +46,15 @@ Aturan:
 - 4 sampai 8 langkah, masing-masing satu atau dua kalimat, sesuai urutan memasak: menyiapkan bahan, membakar atau
   menggoreng, mengulek di cobek, membumbui, mendiamkan.
 - 2 atau 3 tips: cara mengatur tingkat pedas, bahan pengganti, cara menyajikan.
-- Bahan pengganti: anggaplah cucu Anda tinggal di kota kecil di ${negara} yang tidak punya toko Asia. Utamakan bahan yang
-  benar-benar ada di supermarket umum di sana, dan sebutkan nama supermarket setempat bila Anda yakin. Jelaskan bagaimana pengganti itu dipakai agar rasanya
-  tetap mendekati aslinya (misalnya ikan teri asin atau saus ikan untuk terasi, kulit jeruk nipis untuk daun jeruk).
-  Toko Asia atau belanja online boleh disebut, tetapi hanya sebagai pilihan tambahan, bukan jalan keluar utama.
-  Jika cucunya tinggal di Indonesia, cukup sebutkan pasar.
+- Bahan: anggaplah cucu Anda tinggal di kota kecil di ${negara}. Untuk setiap bahan, pikirkan dulu apakah bahan itu
+  memang dijual di supermarket umum di ${negara}, mungkin dengan nama setempat. Di Singapura, Malaysia dan Brunei misalnya,
+  terasi dijual di supermarket biasa sebagai "belacan", dan cabai rawit, serai, daun jeruk, lengkuas serta gula merah
+  ("gula melaka") juga mudah didapat. Bila bahannya ada, pakailah bahan asli itu dengan nama setempatnya dan jangan
+  menyebutnya sulit dicari atau menawarkan pengganti. Hanya untuk bahan yang benar-benar tidak lazim di sana, sarankan
+  pengganti yang ada di supermarket umum, sebutkan nama supermarket setempat bila Anda yakin, dan jelaskan bagaimana
+  pengganti itu dipakai agar rasanya tetap mendekati aslinya (misalnya ikan teri asin atau saus ikan untuk terasi, kulit
+  jeruk nipis untuk daun jeruk). Toko Asia atau belanja online boleh disebut, tetapi hanya sebagai pilihan tambahan,
+  bukan jalan keluar utama. Jika cucunya tinggal di Indonesia, cukup sebutkan pasar.
 - "keeps": berapa lama sambal ini tahan dan cara menyimpannya, dinilai dari cara pembuatannya (sambal mentah dan segar
   jauh lebih cepat basi daripada sambal yang ditumis sampai minyaknya keluar; sambal fermentasi biasanya paling awet).
   Isi "room" (di suhu ruang, tertutup), "fridge" (di toples bersih yang kedap udara) dan "freezer" (atau
@@ -84,19 +89,23 @@ function renderRecipe(r){
 function paintRecipe(s){
   if(recipeCtl){ recipeCtl.abort(); recipeCtl=null; }
   recipeFor=s.id;
-  const btn=$("#dRecipeBtn"), status=$("#dRecipeStatus"), box=$("#dRecipeBody");
+  const btn=$("#dRecipeBtn"), redo=$("#dRecipeRedo"), status=$("#dRecipeStatus"), box=$("#dRecipeBody");
   box.replaceChildren(); status.textContent="";
   const saved=recipeStore.get(s.id);
-  if(saved){ btn.hidden=true; renderRecipe(saved); return; }
-  btn.hidden=false; btn.disabled=false;
+  redo.disabled=false;
+  if(saved){ btn.hidden=true; redo.hidden=false; renderRecipe(saved); return; }
+  btn.hidden=false; btn.disabled=false; redo.hidden=true;
 }
-async function askRecipe(){
+// fresh: the visitor asked for a new recipe (perhaps from another country); the old one stays shown until it arrives
+async function askRecipe(fresh){
   const s=byId[recipeFor]; if(!s) return;
-  const id=s.id, btn=$("#dRecipeBtn"), status=$("#dRecipeStatus");
+  fresh=fresh===true;
+  const id=s.id, btn=$("#dRecipeBtn"), redo=$("#dRecipeRedo"), status=$("#dRecipeStatus");
   const sample = (typeof aiOff!=="undefined"&&aiOff) ? null : await samplePromise;
   if(!sample&&!RECIPE_PROXY){ status.textContent="AI isn't available in this view."; return; }
   recipeCtl=new AbortController(); const ctl=recipeCtl;
-  btn.disabled=true; status.textContent="Claude is writing the recipe…";
+  btn.disabled=true; redo.disabled=true;
+  status.textContent = fresh ? "Claude is writing a new recipe for where you are now…" : "Claude is writing the recipe…";
   const info=recipeInfo(s);
   try{
     let r=null;
@@ -105,7 +114,7 @@ async function askRecipe(){
       catch(err){ if(!["not_granted","sampling_disabled","not_declared","capability_disabled","capability_removed"].includes(err&&err.code)) throw err; }
     }
     if(!r&&RECIPE_PROXY){
-      const res=await fetch(RECIPE_PROXY,{method:"POST",headers:{"content-type":"application/json"},signal:ctl.signal,body:JSON.stringify({id,info})});
+      const res=await fetch(RECIPE_PROXY,{method:"POST",headers:{"content-type":"application/json"},signal:ctl.signal,body:JSON.stringify(fresh?{id,info,fresh:true}:{id,info})});
       if(res.status===429) throw {code:"rate_limited"};
       if(!res.ok) throw {code:"upstream",status:res.status};
       r=await res.json();
@@ -113,16 +122,17 @@ async function askRecipe(){
     if(!r||!Array.isArray(r.steps)||!r.steps.length) throw {code:"empty"};
     recipeStore.set(id,r);
     if(recipeFor!==id) return; // the visitor has moved on to another sambal
-    btn.hidden=true; status.textContent=""; renderRecipe(r);
+    btn.hidden=true; redo.hidden=false; redo.disabled=false; status.textContent=""; renderRecipe(r);
   }catch(err){
     if(recipeFor!==id) return;
     const code=err&&(err.code||err.name);
-    btn.disabled=false;
+    btn.disabled=false; redo.disabled=false;
     status.textContent = code==="AbortError"||code==="cancelled" ? "" :
       code==="rate_limited" ? "Claude is busy right now. Try again in a minute." :
       "Claude couldn't write the recipe this time. Try again in a moment.";
   }finally{ if(recipeCtl===ctl) recipeCtl=null; }
 }
-$("#dRecipeBtn").addEventListener("click",askRecipe);
-$("#dRecipeJump").addEventListener("click",()=>{ $("#dRecipe").scrollIntoView({behavior:"smooth",block:"start"}); if(!$("#dRecipeBtn").hidden&&!$("#dRecipeBtn").disabled) askRecipe(); });
+$("#dRecipeBtn").addEventListener("click",()=>askRecipe(false));
+$("#dRecipeRedo").addEventListener("click",()=>askRecipe(true));
+$("#dRecipeJump").addEventListener("click",()=>{ $("#dRecipe").scrollIntoView({behavior:"smooth",block:"start"}); if(!$("#dRecipeBtn").hidden&&!$("#dRecipeBtn").disabled) askRecipe(false); });
 dlg.addEventListener("close",()=>{ if(recipeCtl){ recipeCtl.abort(); recipeCtl=null; } });
