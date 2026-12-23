@@ -55,6 +55,14 @@ Aturan:
   pengganti itu dipakai agar rasanya tetap mendekati aslinya (misalnya ikan teri asin atau saus ikan untuk terasi, kulit
   jeruk nipis untuk daun jeruk). Toko Asia atau belanja online boleh disebut, tetapi hanya sebagai pilihan tambahan,
   bukan jalan keluar utama. Jika cucunya tinggal di Indonesia, cukup sebutkan pasar.
+- Jika cucunya tinggal di negara Asia lain (misalnya Thailand, Vietnam, Filipina, Tiongkok, Jepang, Korea, Taiwan atau
+  India), jangan pernah menyebut "toko Asia" atau "Asian grocery", karena semua toko di sana memang toko Asia. Banyak
+  bahan sudah ada di pasar dan supermarket setempat dengan nama lokal: pasta udang dijual sebagai kapi di Thailand,
+  mắm tôm di Vietnam, bagoong alamang di Filipina dan xiajiang di Tiongkok selatan (lebih basah daripada terasi, jadi
+  pakai lebih sedikit dan sangrai sampai kering); serai, lengkuas, daun jeruk dan cabai rawit umum di Thailand dan
+  Vietnam. Sebutkan nama setempat itu, dengan tulisan aslinya bila membantu. Di negara yang memang jarang menjual
+  bahan Asia Tenggara, seperti Jepang dan Korea, pilih pengganti dari bahan sehari-hari di sana dan sebutkan toko bahan
+  impor atau toko makanan Asia Tenggara di kota besar hanya sebagai pilihan tambahan.
 - "keeps": berapa lama sambal ini tahan dan cara menyimpannya, dinilai dari cara pembuatannya (sambal mentah dan segar
   jauh lebih cepat basi daripada sambal yang ditumis sampai minyaknya keluar; sambal fermentasi biasanya paling awet).
   Isi "room" (di suhu ruang, tertutup), "fridge" (di toples bersih yang kedap udara) dan "freezer" (atau
