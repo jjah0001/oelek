@@ -7,7 +7,8 @@
 //   and cached at the edge for 30 days per sambal, description and country, so each one is written once.
 //   fresh: true skips the cached copy and writes a new one (the "New recipe" button), still per-IP rate limited.
 // Per-IP rate limited via env.PAIR_RL (Cloudflare rate-limit binding).
-// Secret: ANTHROPIC_API_KEY. Optional vars: ANTHROPIC_MODEL, ALLOWED_ORIGINS.
+// Secrets: ANTHROPIC_API_KEY; DEEPSEEK_API_KEY (used for visitors in CN, HK and MO, see messagesApi).
+// Optional vars: ANTHROPIC_MODEL, DEEPSEEK_MODEL, ALLOWED_ORIGINS.
 
 const cors = (origin) => ({
   "access-control-allow-origin": origin || "*",
@@ -62,19 +63,9 @@ ${catalogue}
 Reply with only JSON in this shape:
 {"picks":[{"id":"matah","reason":"..."}],"tip":"..."}`;
 
-    const upstream = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": env.ANTHROPIC_API_KEY,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: env.ANTHROPIC_MODEL || "claude-haiku-5-5",
-        max_tokens: 2000,
-        thinking: { type: "disabled" },
-        messages: [{ role: "user", content: prompt }],
-      }),
+    const upstream = await messagesApi(env, req, {
+      max_tokens: 2000,
+      messages: [{ role: "user", content: prompt }],
     });
 
     if (!upstream.ok) {
@@ -94,17 +85,25 @@ Reply with only JSON in this shape:
   },
 };
 
-async function askClaude(env, prompt, maxTokens) {
-  const upstream = await fetch("https://api.anthropic.com/v1/messages", {
+// Visitors in mainland China, Hong Kong and Macau, where Anthropic's API is not offered, are answered by DeepSeek
+// through its Anthropic-compatible endpoint, so the request and reply shapes stay the same. Everyone else gets Claude.
+// Until the DEEPSEEK_API_KEY secret is set, everyone gets Claude.
+const DEEPSEEK_COUNTRIES = new Set(["CN", "HK", "MO"]);
+
+function messagesApi(env, req, payload) {
+  const deepseek = DEEPSEEK_COUNTRIES.has(req.cf?.country) && !!env.DEEPSEEK_API_KEY;
+  const [url, key, model] = deepseek
+    ? ["https://api.deepseek.com/anthropic/v1/messages", env.DEEPSEEK_API_KEY, env.DEEPSEEK_MODEL || "deepseek-flash"]
+    : ["https://api.anthropic.com/v1/messages", env.ANTHROPIC_API_KEY, env.ANTHROPIC_MODEL || "claude-haiku-5-5"];
+  return fetch(url, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({
-      model: env.ANTHROPIC_MODEL || "claude-haiku-5-5",
-      max_tokens: maxTokens,
-      thinking: { type: "disabled" },
-      messages: [{ role: "user", content: prompt }],
-    }),
+    headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+    body: JSON.stringify({ model, thinking: { type: "disabled" }, ...payload }),
   });
+}
+
+async function askClaude(env, req, prompt, maxTokens) {
+  const upstream = await messagesApi(env, req, { max_tokens: maxTokens, messages: [{ role: "user", content: prompt }] });
   if (!upstream.ok) return { error: "upstream", status: upstream.status, detail: (await upstream.text()).slice(0, 500) };
   const data = await upstream.json();
   const text = (data?.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
@@ -189,7 +188,7 @@ async function recipe(body, req, env, okOrigin) {
     const { success } = await env.PAIR_RL.limit({ key: ip });
     if (!success) return json({ error: "rate_limited" }, 429, okOrigin);
   }
-  const out = await askClaude(env, recipePrompt(info, negara), 2500);
+  const out = await askClaude(env, req, recipePrompt(info, negara), 2500);
   if (out?.error) return json(out, 502, okOrigin);
   if (!out || !Array.isArray(out.ingredients) || !Array.isArray(out.steps) || !out.steps.length) return json({ error: "unparsed" }, 502, okOrigin);
   const clean = {
@@ -379,17 +378,11 @@ async function warung(body, req, env, okOrigin) {
   const adegan = warungAdegan(body?.malam === true, [0, 1, 2].includes(body?.sambal) ? body.sambal : -1);
   const hari = String(body?.hari || "").split(",").filter((k) => Object.hasOwn(HARI, k)).slice(0, 2).map((k) => HARI[k]).join("; dan juga ");
 
-  const upstream = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({
-      model: env.ANTHROPIC_MODEL || "claude-haiku-5-5",
-      max_tokens: 1000,
-      thinking: { type: "disabled" },
-      // Plain text only: her movement is chosen by js/warung.js from what she says, so no JSON or tokens are spent on it.
-      system: warungPrompt(negara, waktu, bahasa, hari, adegan),
-      messages,
-    }),
+  const upstream = await messagesApi(env, req, {
+    max_tokens: 1000,
+    // Plain text only: her movement is chosen by js/warung.js from what she says, so no JSON or tokens are spent on it.
+    system: warungPrompt(negara, waktu, bahasa, hari, adegan),
+    messages,
   });
   if (!upstream.ok) {
     const detail = (await upstream.text()).slice(0, 500);

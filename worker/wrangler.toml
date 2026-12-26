@@ -6,6 +6,8 @@ compatibility_date = "2025-01-01"
 [vars]
 ALLOWED_ORIGINS = "https://jjah0001.github.io"
 ANTHROPIC_MODEL = "claude-haiku-5-5"
+# Model for visitors in mainland China, Hong Kong and Macau (DeepSeek: deepseek-flash or deepseek-v4-pro).
+DEEPSEEK_MODEL = "deepseek-flash"
 
 # Per-IP rate limit: 10 requests per 60 seconds. namespace_id only needs to be
 # unique among your own rate-limit bindings (tea-pair uses 1001).
@@ -17,3 +19,5 @@ simple = { limit = 10, period = 60 }
 
 # Secret, set with:  wrangler secret put ANTHROPIC_API_KEY
 # ANTHROPIC_API_KEY is read from env in worker.js; do not commit it.
+# Also:  wrangler secret put DEEPSEEK_API_KEY  (from platform.deepseek.com). Until it is set,
+# visitors in CN, HK and MO get Claude like everyone else.
